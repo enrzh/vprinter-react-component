@@ -12,6 +12,21 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 const PRINT_FALLBACK_MS = 3400;
 const TEAR_FALLBACK_MS = 900;
 
+function motionPreference() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)');
+}
+
+function watchMotion(motion, finish) {
+  const change = () => { if (motion?.matches) finish(); };
+  change();
+  if (motion?.addEventListener) {
+    motion.addEventListener('change', change);
+    return () => motion.removeEventListener('change', change);
+  }
+  motion?.addListener?.(change);
+  return () => motion?.removeListener?.(change);
+}
+
 function PrinterIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
     <path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
@@ -186,6 +201,7 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
   if (!isMarkup && !isTicket) {
     try {
       if (!data?.merchant || !data.payment) throw new TypeError('Receipt is missing merchant or payment.');
+      if (!Array.isArray(data.merchant.address)) throw new TypeError('Receipt merchant address must be an array.');
       if (typeof data.payment.authorization !== 'string' || data.payment.authorization.length === 0) {
         throw new TypeError('Receipt authorization must be a nonempty string.');
       }
@@ -200,18 +216,24 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
       receiptView = { error: error instanceof Error ? error.message : 'This receipt could not be printed.' };
     }
   }
-  const statusText = printing ? 'Printing your receipt' : tearing ? 'Tearing off receipt' : job.phase === 'printed' ? 'Receipt printed' : 'Ready to print';
+  const failed = Boolean(receiptView?.error);
+  const previousJobId = useRef(job.id);
+  const statusText = printing ? 'Printing your receipt' : tearing ? 'Tearing off receipt'
+    : job.phase === 'printed' ? (failed ? 'Print failed' : 'Receipt printed') : 'Ready to print';
 
   useEffect(() => {
     const previous = previousPhase.current;
     if (previous !== job.phase) {
       onPhaseChange?.(job.phase);
       if (job.phase === 'printing') onPrintStart?.();
-      if (job.phase === 'printed') onPrinted?.();
       if (job.phase === 'ready' && previous === 'tearing') onTear?.();
     }
+    if (job.phase === 'printed' && !failed && (previous !== job.phase || previousJobId.current !== job.id)) {
+      onPrinted?.();
+    }
+    previousJobId.current = job.id;
     previousPhase.current = job.phase;
-  }, [job.phase, onPhaseChange, onPrintStart, onPrinted, onTear]);
+  }, [job.phase, job.id, failed, onPhaseChange, onPrintStart, onPrinted, onTear]);
 
   useIsomorphicLayoutEffect(() => {
     if (previousResetKey.current === resetKey) return;
@@ -418,7 +440,7 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
     flexTimer.current = 0;
     const current = flex.current;
     if (!current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (motionPreference()?.matches) {
       requestFlexFrame();
       return;
     }
@@ -470,7 +492,7 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
   }
 
   function requestFlexFrame(continuing = false) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (motionPreference()?.matches) {
       const current = flex.current;
       current.x = current.targetX;
       current.y = current.targetY;
@@ -593,13 +615,10 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
 
   useEffect(() => {
     if (!tearing) return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotionChange = () => { if (motion.matches) finishTear(); };
-    onMotionChange();
-    motion.addEventListener('change', onMotionChange);
+    const unwatch = watchMotion(motionPreference(), finishTear);
     const duration = parseFloat(paperScroll.current?.parentElement?.style.getPropertyValue('--vp-tear-time'));
     const timer = window.setTimeout(finishTear, Number.isFinite(duration) ? duration + 200 : TEAR_FALLBACK_MS);
-    return () => { window.clearTimeout(timer); motion.removeEventListener('change', onMotionChange); };
+    return () => { window.clearTimeout(timer); unwatch(); };
   }, [tearing]);
 
   function finishPrint() {
@@ -608,24 +627,20 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
 
   useEffect(() => {
     if (!printing) return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    // Also finish if the preference changes while a receipt is feeding.
-    const onMotionChange = () => { if (motion.matches) finishPrint(); };
-    onMotionChange();
-    motion.addEventListener('change', onMotionChange);
+    const unwatch = watchMotion(motionPreference(), finishPrint);
     // A fallback for hidden tabs or consumers overriding the animation styles.
     const measured = parseFloat(paperScroll.current?.closest('.vp')?.style.getPropertyValue('--vp-feed-time'));
     const timer = preparingPaper ? undefined : window.setTimeout(finishPrint, Number.isFinite(measured) ? measured + 700 : PRINT_FALLBACK_MS);
     return () => {
       window.clearTimeout(timer);
-      motion.removeEventListener('change', onMotionChange);
+      unwatch();
     };
   }, [job.id, printing, preparingPaper]);
 
   function printReceipt() {
     if (activePhase.current === 'printing' || activePhase.current === 'tearing') return;
     stopFlex();
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduceMotion = motionPreference()?.matches;
     activePhase.current = reduceMotion ? 'printed' : 'printing';
     setJob({ id: ++nextId.current, phase: activePhase.current, receipt: hasContent || hasTicket ? null : receipt,
       content: hasContent ? content : null, ticket: hasTicket && !hasContent ? ticket : null });
@@ -650,7 +665,7 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
       </div>}
       <div className="vp-status" role="status" aria-live="polite" aria-atomic="true" id={statusId}>
         <span className={`vp-status-icon ${printing ? 'vp-status-icon--printing' : ''}`} aria-hidden="true" title={statusText}>
-          {printing ? <span className="vp-spinner" /> : job.phase === 'printed' ?
+          {printing ? <span className="vp-spinner" /> : job.phase === 'printed' && !failed ?
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="10" /><path d="m7.5 12 3 3 6-6" /></svg> : <PrinterIcon />}
         </span>
         <span className="vp-sr-only">{statusText}</span>

@@ -79,6 +79,13 @@ const invalid = renderToStaticMarkup(React.createElement(esm.VirtualPrinter, {
 }));
 assert.match(invalid, /role="alert"/);
 assert.match(invalid, /at least one item/);
+assert.match(invalid, /Print failed/);
+assert.doesNotMatch(invalid, /Receipt printed/);
+const missingAddress = renderToStaticMarkup(React.createElement(esm.VirtualPrinter, {
+  receipt: { ...esm.cafeReceipt, merchant: { name: 'Test' } }, initiallyPrinted: true,
+}));
+assert.match(missingAddress, /role="alert"/);
+assert.match(missingAddress, /address/);
 
 const unkeyed = renderToStaticMarkup(React.createElement(esm.VirtualPrinter, {
   receipt: {
@@ -180,6 +187,32 @@ async function mount(props) {
   return { root, host, phase, clickPrint };
 }
 
+const originalMatchMedia = win.matchMedia;
+win.matchMedia = undefined;
+const noMedia = await mount({ content: 'No media queries' });
+await noMedia.clickPrint();
+assert.equal(noMedia.phase(), 'printing');
+await act(async () => { noMedia.root.unmount(); });
+
+const listeners = new Set();
+const legacy = {
+  matches: false,
+  addListener: fn => listeners.add(fn),
+  removeListener: fn => listeners.delete(fn),
+};
+win.matchMedia = () => legacy;
+const older = await mount({ content: 'Legacy media queries' });
+await older.clickPrint();
+assert.equal(older.phase(), 'printing');
+await act(async () => {
+  legacy.matches = true;
+  for (const change of listeners) change();
+});
+assert.equal(older.phase(), 'printed');
+assert.equal(listeners.size, 0);
+await act(async () => { older.root.unmount(); });
+win.matchMedia = originalMatchMedia;
+
 const animated = await mount({ content: 'Hello' });
 assert.equal(animated.phase(), 'ready');
 await animated.clickPrint();
@@ -252,6 +285,21 @@ assert.equal(pulling.host.querySelectorAll('[data-paper-bend]').length, 0);
 await act(async () => { pulling.root.unmount(); independent.root.unmount(); });
 
 reduceMotion = true;
+let successes = 0;
+const onPrinted = () => { successes++; };
+const retry = await mount({ receipt: { ...esm.cafeReceipt, items: [] }, onPrinted });
+await retry.clickPrint();
+assert.match(retry.host.querySelector('[role="status"]').textContent, /Print failed/);
+assert.equal(successes, 0);
+await act(async () => {
+  retry.root.render(React.createElement(esm.VirtualPrinter, { content: 'Retry', onPrinted }));
+});
+assert.equal(successes, 0);
+await retry.clickPrint();
+assert.match(retry.host.textContent, /Retry/);
+assert.equal(successes, 1);
+await act(async () => { retry.root.unmount(); });
+
 const reduced = await mount({ content: 'Skip' });
 await reduced.clickPrint();
 assert.equal(reduced.phase(), 'printed');

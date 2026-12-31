@@ -56,8 +56,8 @@ export function formatOrderDate(issuedAt, locale, timeZone) {
   const parts = new Intl.DateTimeFormat(locale, {
     day: '2-digit', month: 'short', year: 'numeric', timeZone,
   }).formatToParts(date);
-  const part = type => parts.find(p => p.type === type).value;
-  const day = `${part('day')} ${part('month')} ${part('year')}`;
+  const part = type => parts.find(p => p.type === type)?.value;
+  const day = `${part('day')} ${part('month')} ${part('year') ?? part('relatedYear')}`;
   const time = new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone,
   }).format(date);
