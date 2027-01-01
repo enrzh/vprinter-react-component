@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile   # einmalig; Node 24+, pnpm 11.19.0
 ./scripts/verify.sh              # muss mit Exit 0 enden
 ```
 
-Geprüft werden Unit-Tests (mehr als 0 bestanden, 0 fehlgeschlagen oder übersprungen), Paket-Build mit Smoke-Test, Demo-Build, frische Artefakte und ob `lib/` dem Commit entspricht. Logs: `node_modules/.cache/verify/`. Lint und Typecheck sind nicht eingerichtet; Änderungen an `*.d.ts` von Hand prüfen.
+Geprüft werden Unit-Tests (mindestens ein echter Test je Testdatei, 0 fehlgeschlagen oder übersprungen), Paket-Build mit Smoke-Test, Demo-Build, frische Artefakte und ob `lib/` vor und nach dem Build dem Commit entspricht. Logs: `node_modules/.cache/verify/`. Lint und Typecheck sind nicht eingerichtet; Änderungen an `*.d.ts` von Hand prüfen.
 
 ## Regeln
 
