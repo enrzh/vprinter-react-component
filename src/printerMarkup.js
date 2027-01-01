@@ -82,6 +82,15 @@ function addText(lines, text, state) {
   });
 }
 
+function closeQr(lines, state) {
+  ensureWritableLine(lines, state);
+  const style = styleFor(state);
+  const part = { type: 'qr', text: state.qrText, center: style.center };
+  if (style.right) part.right = true;
+  lines.at(-1).parts.push(part);
+  state.qrText = null;
+}
+
 /** Parse the lightweight command language emitted by restaurant printers. */
 export function parsePrinterMarkup(input) {
   const source = normalizePrinterMarkup(input);
@@ -108,12 +117,8 @@ export function parsePrinterMarkup(input) {
       lines.at(-1).parts.push({ type: 'logo', center: style.center, right: style.right });
     } else if (name === 'QR') {
       if (closing) {
-        ensureWritableLine(lines, state);
-        const style = styleFor(state);
-        const part = { type: 'qr', text: state.qrText ?? '', center: style.center };
-        if (style.right) part.right = true;
-        lines.at(-1).parts.push(part);
-        state.qrText = null;
+        // A stray </QR> has no payload to draw.
+        if (state.qrText !== null) closeQr(lines, state);
       } else if (state.qrText === null) state.qrText = '';
     } else if (name === 'CUT' || name === 'PLUGIN') {
       if (!closing) {
@@ -136,10 +141,7 @@ export function parsePrinterMarkup(input) {
     cursor = match.index + tag.length;
   }
   addText(lines, source.slice(cursor), state);
-  if (state.qrText !== null) {
-    const style = styleFor(state);
-    lines.at(-1).parts.push({ type: 'qr', text: state.qrText, center: style.center });
-  }
+  if (state.qrText !== null) closeQr(lines, state);
   return lines;
 }
 

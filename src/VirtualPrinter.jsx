@@ -205,6 +205,10 @@ export const VirtualPrinter = forwardRef(function VirtualPrinter({
       if (typeof data.payment.authorization !== 'string' || data.payment.authorization.length === 0) {
         throw new TypeError('Receipt authorization must be a nonempty string.');
       }
+      // JsBarcode throws on anything else, which would unmount the host page.
+      if (!/^[\x20-\x7e]+$/.test(data.payment.authorization)) {
+        throw new TypeError('Receipt authorization must contain only printable ASCII characters.');
+      }
       receiptView = {
         data,
         totals: calculateTotals(data.items, data.taxBasisPoints),

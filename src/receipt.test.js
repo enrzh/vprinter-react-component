@@ -67,6 +67,17 @@ test('FEIEYUN alignment, size, QR and device commands are represented', () => {
   assert.deepEqual(lines.filter(line => line.parts.at(-1)?.type === 'control').map(line => line.parts[0].control), ['cut', 'plugin']);
 });
 
+test('a stray closing QR tag adds no empty code', () => {
+  const parts = parsePrinterMarkup('a</QR>b').flatMap(line => line.parts);
+  assert.deepEqual(parts.map(part => [part.type, part.text]), [['text', 'a'], ['text', 'b']]);
+  assert.equal(parsePrinterMarkup('<QR></QR>')[0].parts[0].type, 'qr');
+});
+
+test('an unterminated QR code keeps its alignment', () => {
+  const [line] = parsePrinterMarkup('<RIGHT><QR>x');
+  assert.deepEqual(line.parts, [{ type: 'qr', text: 'x', center: false, right: true }]);
+});
+
 test('supported printer tags match the small-ticket command surface', () => {
   assert.deepEqual(SUPPORTED_PRINTER_TAGS, [
     'BOLD', 'B', 'C', 'BR', 'LOGO', 'CUT', 'PLUGIN', 'CB', 'DB', 'L', 'W', 'QR', 'RIGHT',

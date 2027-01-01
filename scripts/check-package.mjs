@@ -87,6 +87,13 @@ const missingAddress = renderToStaticMarkup(React.createElement(esm.VirtualPrint
 assert.match(missingAddress, /role="alert"/);
 assert.match(missingAddress, /address/);
 
+const badBarcode = renderToStaticMarkup(React.createElement(esm.VirtualPrinter, {
+  receipt: { ...esm.cafeReceipt, payment: { ...esm.cafeReceipt.payment, authorization: 'GENEHMIGT-Ä1' } },
+  initiallyPrinted: true,
+}));
+assert.match(badBarcode, /role="alert"/);
+assert.match(badBarcode, /printable ASCII/);
+
 const unkeyed = renderToStaticMarkup(React.createElement(esm.VirtualPrinter, {
   receipt: {
     ...esm.cafeReceipt,

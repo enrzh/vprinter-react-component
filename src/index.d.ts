@@ -44,8 +44,8 @@ export interface TicketData {
   title?: string;
   subtitle?: string;
   lines?: Array<string | number>;
-  items?: TicketItem[];
-  rows?: TicketItem[];
+  items?: Array<TicketItem | string | number>;
+  rows?: Array<TicketItem | string | number>;
   total?: string | number;
   footer?: string;
 }
